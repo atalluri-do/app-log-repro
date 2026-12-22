@@ -106,6 +106,18 @@ func envOr(key, fallback string) string {
 }
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+
+	mode := strings.ToLower(envOr("MODE", "service"))
+	port := envOr("PORT", "8080")
+
+	if mode == "receiver" {
+		rx := newBulkReceiver()
+		runHTTPServer(ctx, port, rx.routes())
+		return
+	}
+
 	hostname, err := os.Hostname()
 	if err != nil || hostname == "" {
 		hostname = "unknown-pod"
@@ -133,9 +145,6 @@ func main() {
 	// Deterministic byte-0 canary printed once on startup.
 	app.emit("BOOT_CANARY", "")
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
-	defer stop()
-
 	if app.heartbeatInterval > 0 {
 		go func() {
 			ticker := time.NewTicker(app.heartbeatInterval)
@@ -151,16 +160,18 @@ func main() {
 		}()
 	}
 
-	mode := strings.ToLower(envOr("MODE", "service"))
 	if mode == "worker" {
 		<-ctx.Done()
 		return
 	}
 
-	port := envOr("PORT", "8080")
+	runHTTPServer(ctx, port, app.routes())
+}
+
+func runHTTPServer(ctx context.Context, port string, handler http.Handler) {
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           app.routes(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

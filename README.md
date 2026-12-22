@@ -16,10 +16,18 @@ Minimal Go HTTP/worker canary logger for deterministic log-forwarding tests.
 | `COMPONENT_ROLE` | `demo` | Logical component label embedded in every log line |
 | `RUN_ID` | `default` | Test run identifier embedded in every log line |
 | `HEARTBEAT_INTERVAL` | `0s` | Interval for periodic `HEARTBEAT` lines (`0s` disables) |
-| `MODE` | `service` | `service` (HTTP on `:PORT`) or `worker` (no HTTP listener) |
-| `PORT` | `8080` | HTTP listen port in `service` mode |
+| `MODE` | `service` | `service` (HTTP logger), `worker` (no HTTP), or `receiver` (mock OpenSearch `/_bulk` counter) |
+| `PORT` | `8080` | HTTP listen port in `service` or `receiver` mode |
+
+## Receiver Mode (`MODE=receiver`)
+
+Accepts Fluent Bit OpenSearch/Elasticsearch `POST /_bulk` NDJSON payloads, counts exact occurrences per `(do_app_name, do_component_name, log)`, and returns `200 {"took":1,"errors":false,"items":[]}`.
+
+- `GET /stats` — JSON summary with `total_bulk_requests`, `total_records`, `unique_lines`, `duplicate_lines_count`, and per-line counts/timestamps (supports `?component=<name>&only_dupes=true`).
+- `GET /reset` (or `POST /reset`) — clears in-memory counters.
 
 ## App Specs
 
+- `specs/app-receiver.yaml`: 1-component mock OpenSearch receiver (`log-dup-receiver`).
 - `specs/app-target.yaml`: 3-component target app (`comp-active`, `comp-cron`, `comp-quiet`) intended to remain untouched during testing.
 - `specs/app-churn.yaml`: Independent 1-component neighbor app (`neighbor-x`) for triggering config/pod churn without modifying `log-dup-target`.
