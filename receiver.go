@@ -3,13 +3,26 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
+
+const maxRawLogLines = 5000
+
+type rawLogEntry struct {
+	ReceivedAt string
+	RecordTS   string
+	App        string
+	Component  string
+	Log        string
+}
 
 type lineStats struct {
 	App              string   `json:"app"`
@@ -24,13 +37,16 @@ type lineStats struct {
 
 type bulkReceiver struct {
 	mu           sync.Mutex
+	out          io.Writer
 	bulkRequests int64
 	totalRecords int64
 	byKey        map[string]*lineStats
+	rawLogs      []rawLogEntry
 }
 
 func newBulkReceiver() *bulkReceiver {
 	return &bulkReceiver{
+		out:   os.Stdout,
 		byKey: make(map[string]*lineStats),
 	}
 }
@@ -77,6 +93,22 @@ func (r *bulkReceiver) handleBulk(w http.ResponseWriter, req *http.Request) {
 		if recTS == "" {
 			recTS, _ = doc["time"].(string)
 		}
+
+		entry := rawLogEntry{
+			ReceivedAt: now,
+			RecordTS:   recTS,
+			App:        appName,
+			Component:  compName,
+			Log:        logMsg,
+		}
+		r.rawLogs = append(r.rawLogs, entry)
+		if len(r.rawLogs) > maxRawLogLines {
+			r.rawLogs = r.rawLogs[len(r.rawLogs)-maxRawLogLines:]
+		}
+		if r.out != nil {
+			_, _ = fmt.Fprintf(r.out, "[RX %s] app=%s comp=%s ts=%s log=%s\n", now, appName, compName, recTS, logMsg)
+		}
+
 		key := appName + "\x00" + compName + "\x00" + logMsg
 		st, ok := r.byKey[key]
 		if !ok {
@@ -113,6 +145,36 @@ func (r *bulkReceiver) routes() http.Handler {
 	})
 
 	mux.HandleFunc("/_bulk", r.handleBulk)
+
+	// Plain-text chronological log feed of every received record as it arrived.
+	mux.HandleFunc("/logs", func(w http.ResponseWriter, req *http.Request) {
+		compFilter := strings.TrimSpace(req.URL.Query().Get("component"))
+		tailN := 0
+		if rawTail := strings.TrimSpace(req.URL.Query().Get("tail")); rawTail != "" {
+			if n, err := strconv.Atoi(rawTail); err == nil && n > 0 {
+				tailN = n
+			}
+		}
+
+		r.mu.Lock()
+		entries := make([]rawLogEntry, 0, len(r.rawLogs))
+		for _, e := range r.rawLogs {
+			if compFilter != "" && e.Component != compFilter {
+				continue
+			}
+			entries = append(entries, e)
+		}
+		r.mu.Unlock()
+
+		if tailN > 0 && len(entries) > tailN {
+			entries = entries[len(entries)-tailN:]
+		}
+
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		for _, e := range entries {
+			_, _ = fmt.Fprintf(w, "%s | ts=%s | %s/%s | %s\n", e.ReceivedAt, e.RecordTS, e.App, e.Component, e.Log)
+		}
+	})
 
 	mux.HandleFunc("/stats", func(w http.ResponseWriter, req *http.Request) {
 		compFilter := strings.TrimSpace(req.URL.Query().Get("component"))
@@ -168,6 +230,7 @@ func (r *bulkReceiver) routes() http.Handler {
 		r.bulkRequests = 0
 		r.totalRecords = 0
 		r.byKey = make(map[string]*lineStats)
+		r.rawLogs = nil
 		r.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"reset":true}`+"\n")

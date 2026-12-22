@@ -23,6 +23,7 @@ Minimal Go HTTP/worker canary logger for deterministic log-forwarding tests.
 
 Accepts Fluent Bit OpenSearch/Elasticsearch `POST /_bulk` NDJSON payloads, counts exact occurrences per `(do_app_name, do_component_name, log)`, and returns `200 {"took":1,"errors":false,"items":[]}`.
 
+- `GET /logs` — plain-text chronological log feed of every received line in arrival order (supports `?component=<name>&tail=<N>`). Also echoes every received record to `stdout` for live viewing in Runtime Logs.
 - `GET /stats` — JSON summary with `total_bulk_requests`, `total_records`, `unique_lines`, `duplicate_lines_count`, and per-line counts/timestamps (supports `?component=<name>&only_dupes=true`).
 - `GET /reset` (or `POST /reset`) — clears in-memory counters.
 

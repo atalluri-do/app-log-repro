@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -8,8 +9,10 @@ import (
 	"testing"
 )
 
-func TestBulkReceiverCountsDuplicates(t *testing.T) {
+func TestBulkReceiverCountsDuplicatesAndLogsFeed(t *testing.T) {
+	var stdoutBuf bytes.Buffer
 	rx := newBulkReceiver()
+	rx.out = &stdoutBuf
 	h := rx.routes()
 
 	ndjson := strings.Join([]string{
@@ -29,6 +32,20 @@ func TestBulkReceiverCountsDuplicates(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `"errors":false`) {
 		t.Fatalf("expected errors:false in bulk response, got %q", rec.Body.String())
+	}
+
+	if strings.Count(stdoutBuf.String(), "BOOT_CANARY role=comp-cron seq=0") != 2 {
+		t.Fatalf("expected 2 stdout prints of BOOT_CANARY, got %q", stdoutBuf.String())
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/logs?component=comp-cron", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on /logs, got %d", rec.Code)
+	}
+	lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 raw log lines for comp-cron, got %d: %q", len(lines), rec.Body.String())
 	}
 
 	rec = httptest.NewRecorder()
