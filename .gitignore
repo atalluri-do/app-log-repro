@@ -1,0 +1,3 @@
+app-log-repro
+*.test
+.DS_Store

@@ -1,0 +1,81 @@
+name: log-dup-target
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /active
+      component:
+        name: comp-active
+    - match:
+        path:
+          prefix: /cron
+      component:
+        name: comp-cron
+    - match:
+        path:
+          prefix: /quiet
+      component:
+        name: comp-quiet
+services:
+  - name: comp-active
+    git:
+      repo_clone_url: https://github.com/atalluri-do/app-log-repro.git
+      branch: main
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    insights:
+      logs:
+        enabled: true
+    envs:
+      - key: COMPONENT_ROLE
+        value: comp-active
+      - key: RUN_ID
+        value: stage-r1
+      - key: HEARTBEAT_INTERVAL
+        value: 30s
+
+  - name: comp-cron
+    git:
+      repo_clone_url: https://github.com/atalluri-do/app-log-repro.git
+      branch: main
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    insights:
+      logs:
+        enabled: true
+    envs:
+      - key: COMPONENT_ROLE
+        value: comp-cron
+      - key: RUN_ID
+        value: stage-r1
+      - key: HEARTBEAT_INTERVAL
+        value: 180s
+
+  - name: comp-quiet
+    git:
+      repo_clone_url: https://github.com/atalluri-do/app-log-repro.git
+      branch: main
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    insights:
+      logs:
+        enabled: true
+    envs:
+      - key: COMPONENT_ROLE
+        value: comp-quiet
+      - key: RUN_ID
+        value: stage-r1
+      - key: HEARTBEAT_INTERVAL
+        value: 0s

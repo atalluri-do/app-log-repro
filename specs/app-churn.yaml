@@ -1,0 +1,22 @@
+name: log-dup-churn
+services:
+  - name: neighbor-x
+    git:
+      repo_clone_url: https://github.com/atalluri-do/app-log-repro.git
+      branch: main
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    health_check:
+      http_path: /healthz
+    insights:
+      logs:
+        enabled: true
+    envs:
+      - key: COMPONENT_ROLE
+        value: neighbor-x
+      - key: RUN_ID
+        value: stage-r1
+      - key: HEARTBEAT_INTERVAL
+        value: 0s
